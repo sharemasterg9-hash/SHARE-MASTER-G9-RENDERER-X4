@@ -1,0 +1,210 @@
+
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d16">
+<title>Share Master G9 Renderer X2</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#090d16;
+ color:#eef3ff;
+ font:16px system-ui;
+ padding:22px
+}
+main{max-width:720px;margin:auto}
+.panel{
+ background:#111a2a;
+ border:1px solid #26354d;
+ border-radius:16px;
+ padding:18px;
+ margin:16px 0
+}
+h1{font-size:25px}
+p{color:#a9b5ca;line-height:1.5}
+button{
+ width:100%;
+ padding:15px;
+ border:0;
+ border-radius:12px;
+ margin-top:10px;
+ font-weight:700;
+ background:#78a9ff;
+ color:#071326
+}
+button:disabled{opacity:.45}
+progress{width:100%;margin-top:12px}
+#status{
+ white-space:pre-wrap;
+ color:#c5d3e8;
+ margin-top:12px;
+ min-height:40px
+}
+video{width:100%;margin-top:12px;background:#000}
+.small{font-size:12px;color:#93a2ba}
+</style>
+</head>
+
+<body>
+<main>
+
+<h1>SHARE MASTER G9</h1>
+<p>Single-thread FFmpeg.wasm Renderer X2 · मोबाइल वीडियो इंजन</p>
+
+<section class="panel">
+<b>चरण 1 — FFmpeg इंजन लोड करें</b>
+<p>पहली बार लगभग 30–35 MB डाउनलोड हो सकता है। स्थिर इंटरनेट इस्तेमाल करें।</p>
+
+<button id="load">LOAD FFMPEG ENGINE</button>
+<progress id="prog" max="100" value="0"></progress>
+<div id="status">इंजन अभी लोड नहीं हुआ है।</div>
+</section>
+
+<section class="panel">
+<b>चरण 2 — टेस्ट MP4 बनाएं</b>
+<p>यह 3 सेकंड का छोटा टेस्ट वीडियो बनाएगा।</p>
+
+<button id="render" disabled>CREATE TEST MP4</button>
+<div id="result"></div>
+</section>
+
+<p class="small">
+यह शुरुआती इंजन टेस्ट है। वास्तविक न्यूज़ क्लिप, हिंदी कैप्शन, वॉइस और BGM अगले चरणों में जोड़े जाएंगे।
+Single-thread core इस्तेमाल होगा। SharedArrayBuffer आवश्यक नहीं है।
+</p>
+
+</main>
+
+<!-- FFmpeg UMD library: local file -->
+<script src="./ffmpeg.min.js"></script>
+
+<script>
+const el = id => document.getElementById(id);
+
+let engine = null;
+let ready = false;
+
+el("load").onclick = async () => {
+
+ if(ready) return;
+
+ el("load").disabled = true;
+ el("status").textContent = "FFmpeg इंजन लोड हो रहा है...";
+
+ try {
+
+  const ns = window.FFmpegWASM || window.FFmpeg;
+  const C = ns && ns.FFmpeg;
+
+  if(!C){
+   throw new Error("FFmpeg लाइब्रेरी नहीं मिली।");
+  }
+
+  engine = new C();
+
+  engine.on("log", x => {
+   if(x.message){
+    el("status").textContent =
+     "लोड हो रहा है...\n" + x.message.slice(-160);
+   }
+  });
+
+  engine.on("progress", x => {
+   el("prog").value =
+    Math.round((x.progress || 0) * 100);
+  });
+
+  const base =
+   "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
+
+  el("status").textContent =
+   "Single-thread FFmpeg Core डाउनलोड हो रहा है...";
+
+  await engine.load({
+   coreURL: base + "/ffmpeg-core.js",
+   wasmURL: base + "/ffmpeg-core.wasm"
+  });
+
+  ready = true;
+
+  el("prog").value = 100;
+  el("render").disabled = false;
+  el("load").textContent = "ENGINE LOADED";
+
+  el("status").textContent =
+   "READY — FFmpeg इंजन सफलतापूर्वक लोड हो गया।";
+
+ } catch(e) {
+
+  el("status").textContent =
+   "LOAD FAILED:\n" + (e.message || String(e));
+
+  el("load").disabled = false;
+ }
+};
+
+
+el("render").onclick = async () => {
+
+ if(!ready) return;
+
+ el("render").disabled = true;
+ el("result").innerHTML = "";
+
+ try {
+
+  el("status").textContent =
+   "टेस्ट MP4 बनाया जा रहा है...";
+
+  await engine.exec([
+   "-f","lavfi",
+   "-i","color=c=0x14243a:s=320x180:r=15:d=3",
+   "-an",
+   "-c:v","libx264",
+   "-pix_fmt","yuv420p",
+   "-movflags","+faststart",
+   "g9-test.mp4"
+  ]);
+
+  const data = await engine.readFile("g9-test.mp4");
+
+  const url = URL.createObjectURL(
+   new Blob([data],{type:"video/mp4"})
+  );
+
+  const video = document.createElement("video");
+  video.controls = true;
+  video.playsInline = true;
+  video.src = url;
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Share_Master_G9_Renderer_Test.mp4";
+  link.textContent = "Download Test MP4";
+  link.style.display = "block";
+  link.style.marginTop = "12px";
+  link.style.color = "#78a9ff";
+
+  el("result").append(video,link);
+
+  el("status").textContent =
+   "SUCCESS — टेस्ट MP4 तैयार है।";
+
+ } catch(e) {
+
+  el("status").textContent =
+   "RENDER FAILED:\n" + (e.message || String(e));
+
+ } finally {
+
+  el("render").disabled = false;
+ }
+};
+
+</script>
+</body>
+</html>
